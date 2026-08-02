@@ -90,3 +90,27 @@ print("Test shape:", test_df.shape)
 for name, d in [("train", train_df), ("valid", valid_df), ("test", test_df)]:
     match_rate = d["label"].mean() * 100
     print(f"{name}: {len(d)} pairs, {match_rate:.1f}% positive (match) rate")
+
+
+# ---------------------------------------------------------------------
+# Missing values and field quality.
+#
+# Worth checking before any feature engineering, since a couple of
+# things here will directly affect what features are safe to build.
+# ---------------------------------------------------------------------
+print()
+print("Missing values in train set (parsed as null by pandas):")
+print(train_df.isna().sum())
+
+# The check above only catches nulls that pandas already recognizes.
+# Price fields are parsed as strings, and a blank string ("") is a
+# distinct case from a true missing value, one that isna() will not
+# catch. Checking explicitly for that here.
+blank_left_price = (train_df["left_price"] == "").sum()
+blank_right_price = (train_df["right_price"].fillna("") == "").sum()
+print()
+print(f"Blank string left_price (not caught by isna): {blank_left_price}")
+print(f"Blank string or null right_price: {blank_right_price} out of {len(train_df)}")
+print("This means roughly a third of right-side records have no usable")
+print("price at all, which matters for any feature built from price")
+print("comparison or price difference.")
