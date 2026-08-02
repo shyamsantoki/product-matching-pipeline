@@ -67,3 +67,26 @@ def load_pair_file(path):
             rows.append(row)
 
     return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------------
+# Load all three splits.
+#
+# Loaded together here mainly to confirm they parse consistently and to
+# get a first look at overall shape and class balance across splits
+# before doing any further work. Each split is kept separate rather
+# than concatenated, since train/valid/test have distinct roles later
+# in the pipeline and mixing them at this stage would be an easy way to
+# accidentally leak test data into training.
+# ---------------------------------------------------------------------
+train_df = load_pair_file("data/raw/train.txt")
+valid_df = load_pair_file("data/raw/valid.txt")
+test_df = load_pair_file("data/raw/test.txt")
+
+print("Train shape:", train_df.shape)
+print("Valid shape:", valid_df.shape)
+print("Test shape:", test_df.shape)
+
+for name, d in [("train", train_df), ("valid", valid_df), ("test", test_df)]:
+    match_rate = d["label"].mean() * 100
+    print(f"{name}: {len(d)} pairs, {match_rate:.1f}% positive (match) rate")
