@@ -1,0 +1,39 @@
+"""
+Step 2: Feature engineering for the product matching task.
+
+Builds a set of pairwise features from each left/right record pair,
+used later as input to the classifier in step 3.
+
+This starts with price parsing, since prices are read from the raw
+files as strings, and step 1 already established that a meaningful
+fraction of right_price values are missing or blank.
+"""
+
+import numpy as np
+
+
+def parse_price(value):
+    """
+    Convert a raw price string to a float, returning NaN for missing
+    or unparseable values.
+
+    Handles three cases seen in the raw data:
+        - a normal numeric string like "31.51"
+        - a blank string "" (seen in right_price, not caught by isna())
+        - an actual NaN (missing field entirely for that record)
+
+    A plain float(value) call would throw on the blank string case,
+    so this needs to be explicit about what counts as missing rather
+    than relying on a bare try/except to catch everything silently.
+    """
+    if value is None:
+        return np.nan
+    if isinstance(value, float) and np.isnan(value):
+        return np.nan
+    value = str(value).strip()
+    if value == "":
+        return np.nan
+    try:
+        return float(value)
+    except ValueError:
+        return np.nan
