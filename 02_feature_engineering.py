@@ -142,3 +142,22 @@ def brand_match(left_brand, right_brand):
     if not left_norm or not right_norm:
         return 0
     return int(left_norm == right_norm)
+
+
+def category_match(left_category, right_category):
+    """
+    Whether two category fields match after normalizing case and
+    whitespace. Same normalization logic as brand_match, kept as a
+    separate function since brand and category are conceptually
+    distinct fields that may end up with different importance in the
+    trained model.
+    """
+    if left_category is None or right_category is None:
+        return 0
+    if isinstance(left_category, float) or isinstance(right_category, float):
+        return 0
+    left_norm = str(left_category).strip().lower()
+    right_norm = str(right_category).strip().lower()
+    if not left_norm or not right_norm:
+        return 0
+    return int(left_norm == right_norm)
