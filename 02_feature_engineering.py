@@ -60,3 +60,33 @@ def normalize_modelno(value):
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return ""
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
+
+
+def modelno_similarity(left_value, right_value):
+    """
+    Compare two model numbers after normalization.
+
+    Returns:
+        1.0 if both normalize to the same non-empty string (exact match
+            after normalization)
+        0.5 if one is a substring of the other (partial match, seen in
+            practice when one source truncates or abbreviates a model
+            number)
+        0.0 otherwise, including when either side is missing
+
+    A three-level score rather than a strict 0/1 was chosen because
+    docs/02 noted that model numbers get reformatted inconsistently
+    across sources. Substring containment is a reasonably safe partial
+    signal, since a false substring match on a short numeric string is
+    still fairly unlikely given how specific model numbers tend to be.
+    """
+    left_norm = normalize_modelno(left_value)
+    right_norm = normalize_modelno(right_value)
+
+    if not left_norm or not right_norm:
+        return 0.0
+    if left_norm == right_norm:
+        return 1.0
+    if left_norm in right_norm or right_norm in left_norm:
+        return 0.5
+    return 0.0
