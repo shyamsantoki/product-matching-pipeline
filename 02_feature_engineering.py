@@ -11,6 +11,7 @@ fraction of right_price values are missing or blank.
 
 import re
 import numpy as np
+import pandas as pd
 
 
 def parse_price(value):
@@ -193,3 +194,36 @@ def price_diff_ratio(left_price, right_price):
         return 0.0
 
     return abs(left_val - right_val) / denominator
+
+
+def build_features(df):
+    """
+    Apply all pairwise feature functions to a DataFrame of left/right
+    record pairs and return a new DataFrame of features plus the label.
+
+    Kept as a thin function that just calls the already-tested feature
+    functions above row by row, rather than reimplementing any of that
+    logic inline. This is the function that will be run on train,
+    valid, and test separately in the next step, since fitting anything
+    stateful (like a scaler) on this data would need to happen only on
+    train and then be applied to valid/test, not fit fresh on each
+    split independently.
+    """
+    features = pd.DataFrame()
+    features["modelno_sim"] = df.apply(
+        lambda r: modelno_similarity(r["left_modelno"], r["right_modelno"]), axis=1
+    )
+    features["title_jaccard"] = df.apply(
+        lambda r: title_token_jaccard(r["left_title"], r["right_title"]), axis=1
+    )
+    features["brand_match"] = df.apply(
+        lambda r: brand_match(r["left_brand"], r["right_brand"]), axis=1
+    )
+    features["category_match"] = df.apply(
+        lambda r: category_match(r["left_category"], r["right_category"]), axis=1
+    )
+    features["price_diff_ratio"] = df.apply(
+        lambda r: price_diff_ratio(r["left_price"], r["right_price"]), axis=1
+    )
+    features["label"] = df["label"].values
+    return features
