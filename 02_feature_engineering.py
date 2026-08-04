@@ -90,3 +90,30 @@ def modelno_similarity(left_value, right_value):
     if left_norm in right_norm or right_norm in left_norm:
         return 0.5
     return 0.0
+
+
+def title_token_jaccard(left_title, right_title):
+    """
+    Token-level Jaccard similarity between two title strings.
+
+    Titles are lowercased and split on whitespace into a set of tokens,
+    then similarity is |intersection| / |union| of the two token sets.
+
+    This is a simple, fast, fully explainable similarity metric, which
+    matters for the same reason discussed in docs/01: the final match
+    decision should stay inspectable rather than relying on an opaque
+    score. It directly captures shared vocabulary between two titles,
+    which docs/02 showed is a necessary but not sufficient signal
+    (brand/category words alone can inflate this score for genuinely
+    different products, which is why this needs to be combined with
+    the more specific model number and price features later).
+    """
+    left_tokens = set(str(left_title).lower().split())
+    right_tokens = set(str(right_title).lower().split())
+
+    if not left_tokens or not right_tokens:
+        return 0.0
+
+    intersection = left_tokens & right_tokens
+    union = left_tokens | right_tokens
+    return len(intersection) / len(union)
