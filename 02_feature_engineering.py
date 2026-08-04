@@ -161,3 +161,35 @@ def category_match(left_category, right_category):
     if not left_norm or not right_norm:
         return 0
     return int(left_norm == right_norm)
+
+
+def price_diff_ratio(left_price, right_price):
+    """
+    Relative price difference between two records, as a fraction of
+    the larger price: abs(left - right) / max(left, right).
+
+    Returns NaN if either price is missing (using parse_price to
+    handle the blank-string case found in step 1), rather than
+    filling with a placeholder value. Step 1 found that roughly 38%
+    of rows have no usable right_price, so NaN needs to flow through
+    to the final feature matrix explicitly, where it will be handled
+    at the model training stage (gradient boosted trees can split on
+    missingness directly, whereas a placeholder value like -1 would
+    risk being interpreted by the model as a real, very large price
+    difference).
+
+    A relative difference is used instead of an absolute one, since a
+    $2 difference matters a lot for a $10 item and very little for a
+    $500 item.
+    """
+    left_val = parse_price(left_price)
+    right_val = parse_price(right_price)
+
+    if np.isnan(left_val) or np.isnan(right_val):
+        return np.nan
+
+    denominator = max(left_val, right_val)
+    if denominator == 0:
+        return 0.0
+
+    return abs(left_val - right_val) / denominator
