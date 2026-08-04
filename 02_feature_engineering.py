@@ -117,3 +117,28 @@ def title_token_jaccard(left_title, right_title):
     intersection = left_tokens & right_tokens
     union = left_tokens | right_tokens
     return len(intersection) / len(union)
+
+
+def brand_match(left_brand, right_brand):
+    """
+    Whether two brand fields match after normalizing case and
+    whitespace.
+
+    Returns 1 if both are present and equal after normalization, 0
+    otherwise (including when either side is missing). Brand is kept
+    as a separate feature rather than folded into the general title
+    similarity, since docs/02 showed that matching brand plus matching
+    category is not sufficient on its own (the Da-Lite screens example
+    has the same brand and category but is a genuine non-match), so
+    the model needs to see brand match as a distinct, weighable signal
+    rather than something buried inside an aggregate text score.
+    """
+    if left_brand is None or right_brand is None:
+        return 0
+    if isinstance(left_brand, float) or isinstance(right_brand, float):
+        return 0
+    left_norm = str(left_brand).strip().lower()
+    right_norm = str(right_brand).strip().lower()
+    if not left_norm or not right_norm:
+        return 0
+    return int(left_norm == right_norm)
