@@ -13,6 +13,8 @@ import re
 import numpy as np
 import pandas as pd
 
+from data_utils import load_pair_file
+
 
 def parse_price(value):
     """
@@ -227,3 +229,21 @@ def build_features(df):
     )
     features["label"] = df["label"].values
     return features
+
+
+# ---------------------------------------------------------------------
+# Build and save engineered features for all three splits.
+#
+# load_pair_file now comes from data_utils, imported normally at the
+# top of this file, rather than through the file-path based importlib
+# workaround used in an earlier version of this script. Each split is
+# loaded fresh from its raw file, which mirrors how these two scripts
+# would actually be run in sequence from the command line.
+# ---------------------------------------------------------------------
+for split_name in ["train", "valid", "test"]:
+    raw_df = load_pair_file(f"data/raw/{split_name}.txt")
+    feature_df = build_features(raw_df)
+    feature_df.to_parquet(f"data/features_{split_name}.parquet", index=False)
+    print(f"{split_name}: built {feature_df.shape[1] - 1} features for {len(feature_df)} pairs")
+
+print("Saved engineered features to data/features_{train,valid,test}.parquet")
