@@ -61,3 +61,28 @@ def evaluate(y_true, y_pred, label=""):
 # ---------------------------------------------------------------------
 baseline_pred = (valid["modelno_sim"] == 1.0).astype(int)
 evaluate(valid["label"], baseline_pred, "Baseline: exact model number match only (validation set)")
+
+
+# ---------------------------------------------------------------------
+# Logistic regression using all five engineered features.
+#
+# Missing values (price_diff_ratio has NaNs where either price was
+# unavailable, per step 2) are filled with 0 here specifically for
+# this model. A value of 0 for price_diff_ratio also happens to mean
+# "identical price," which is not the right signal to send for a
+# genuinely missing price. This is a known limitation of using a
+# linear model here, noted explicitly rather than glossed over, and
+# is one of the reasons a tree-based model (which can split on
+# missingness directly) is tried next.
+# ---------------------------------------------------------------------
+from sklearn.linear_model import LogisticRegression
+
+X_train = train[feature_cols].fillna(0)
+y_train = train["label"]
+X_valid = valid[feature_cols].fillna(0)
+y_valid = valid["label"]
+
+logreg = LogisticRegression(class_weight="balanced", random_state=42, max_iter=1000)
+logreg.fit(X_train, y_train)
+logreg_pred = logreg.predict(X_valid)
+evaluate(y_valid, logreg_pred, "Logistic regression, all 5 features (validation set)")
