@@ -125,3 +125,28 @@ xgb_model = xgb.XGBClassifier(
 xgb_model.fit(X_train_raw, y_train)
 xgb_pred = xgb_model.predict(X_valid_raw)
 evaluate(y_valid, xgb_pred, "XGBoost, all 5 features, native NaN handling (validation set)")
+
+
+# ---------------------------------------------------------------------
+# Threshold tuning for XGBoost.
+#
+# predict() above uses a fixed 0.5 probability cutoff, which is an
+# arbitrary default, not something tuned for this specific problem.
+# Since the validation set exists specifically for this kind of model
+# selection decision (as opposed to the test set, which stays untouched
+# until the very end), it is used here to sweep a range of thresholds
+# and pick the one that maximizes F1.
+# ---------------------------------------------------------------------
+xgb_probs_valid = xgb_model.predict_proba(X_valid_raw)[:, 1]
+
+best_threshold, best_f1 = 0.5, 0.0
+for threshold in np.arange(0.05, 0.96, 0.05):
+    preds_at_threshold = (xgb_probs_valid >= threshold).astype(int)
+    f1_at_threshold = f1_score(y_valid, preds_at_threshold, zero_division=0)
+    if f1_at_threshold > best_f1:
+        best_f1 = f1_at_threshold
+        best_threshold = threshold
+
+print(f"Best threshold found on validation set: {best_threshold:.2f} (F1 = {best_f1:.3f})")
+xgb_tuned_pred = (xgb_probs_valid >= best_threshold).astype(int)
+evaluate(y_valid, xgb_tuned_pred, f"XGBoost, tuned threshold={best_threshold:.2f} (validation set)")
