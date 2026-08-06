@@ -169,3 +169,15 @@ xgb_probs_test = xgb_model.predict_proba(X_test_raw)[:, 1]
 xgb_test_pred = (xgb_probs_test >= best_threshold).astype(int)
 
 evaluate(y_test, xgb_test_pred, f"FINAL: XGBoost, threshold={best_threshold:.2f} (test set, seen once)")
+
+
+# ---------------------------------------------------------------------
+# Feature importance for the final model.
+#
+# Checked after final evaluation, not before, since this is diagnostic
+# information about the already-finalized model rather than something
+# that should influence any decision made using the test set.
+# ---------------------------------------------------------------------
+importances = pd.Series(xgb_model.feature_importances_, index=feature_cols).sort_values(ascending=False)
+print("Feature importances (final XGBoost model):")
+print(importances)
