@@ -150,3 +150,22 @@ for threshold in np.arange(0.05, 0.96, 0.05):
 print(f"Best threshold found on validation set: {best_threshold:.2f} (F1 = {best_f1:.3f})")
 xgb_tuned_pred = (xgb_probs_valid >= best_threshold).astype(int)
 evaluate(y_valid, xgb_tuned_pred, f"XGBoost, tuned threshold={best_threshold:.2f} (validation set)")
+
+
+# ---------------------------------------------------------------------
+# Final evaluation on the held out test set.
+#
+# This is the only place test is used in the entire script. Everything
+# above (baseline comparison, model choice, threshold tuning) was
+# decided using only train and valid. Running test through this
+# process even once before this point would mean the reported test
+# score is no longer an honest estimate of how the model performs on
+# genuinely unseen data.
+# ---------------------------------------------------------------------
+X_test_raw = test[feature_cols]
+y_test = test["label"]
+
+xgb_probs_test = xgb_model.predict_proba(X_test_raw)[:, 1]
+xgb_test_pred = (xgb_probs_test >= best_threshold).astype(int)
+
+evaluate(y_test, xgb_test_pred, f"FINAL: XGBoost, threshold={best_threshold:.2f} (test set, seen once)")
