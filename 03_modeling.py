@@ -86,3 +86,42 @@ logreg = LogisticRegression(class_weight="balanced", random_state=42, max_iter=1
 logreg.fit(X_train, y_train)
 logreg_pred = logreg.predict(X_valid)
 evaluate(y_valid, logreg_pred, "Logistic regression, all 5 features (validation set)")
+
+
+# ---------------------------------------------------------------------
+# XGBoost using all five engineered features, with NaN passed through
+# natively rather than filled.
+#
+# Unlike the logistic regression above, price_diff_ratio's missing
+# values are left as NaN here rather than filled with 0. XGBoost
+# learns during training which direction to send missing values at
+# each split, so a genuinely missing price is treated as its own
+# distinct case rather than being collapsed into "identical price."
+# This directly addresses the limitation flagged in the logistic
+# regression step.
+#
+# scale_pos_weight approximates class_weight='balanced' for XGBoost,
+# set to the ratio of negative to positive examples in the training
+# set so the model does not just learn to predict "no match" for
+# everything given the roughly 9:1 imbalance.
+# ---------------------------------------------------------------------
+import xgboost as xgb
+
+X_train_raw = train[feature_cols]
+X_valid_raw = valid[feature_cols]
+
+neg, pos = (y_train == 0).sum(), (y_train == 1).sum()
+scale_pos_weight = neg / pos
+
+xgb_model = xgb.XGBClassifier(
+    n_estimators=200,
+    max_depth=4,
+    learning_rate=0.1,
+    scale_pos_weight=scale_pos_weight,
+    random_state=42,
+    n_jobs=-1,
+    eval_metric="logloss",
+)
+xgb_model.fit(X_train_raw, y_train)
+xgb_pred = xgb_model.predict(X_valid_raw)
+evaluate(y_valid, xgb_pred, "XGBoost, all 5 features, native NaN handling (validation set)")
