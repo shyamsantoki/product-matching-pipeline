@@ -71,9 +71,7 @@ brand plus category, is not sufficient to flag a likely match. Size and
 model-specific details need to carry real weight in the final feature
 set, not just be a tiebreaker.
 
-## What this means for feature engineering (step 2)
-
-Three concrete decisions follow directly from this manual inspection,
+## What this means for feature engineering (step 2)Three concrete decisions follow directly from this manual inspection,
 not from a generic checklist of "features people usually use":
 
 1. Model number comparison needs to normalize whitespace and
@@ -94,3 +92,14 @@ not from a generic checklist of "features people usually use":
    work better as the model number feature. This will be tested
    directly against a stricter exact-match baseline rather than assumed
    correct.
+
+## Post-fix verification note
+
+A parsing bug was found and fixed later, during step 3 (see the fix
+commit in data_utils.py and the note in
+docs/03_feature_engineering_decisions.md). The bug corrupted some
+blank modelno and price values, but did not affect title fields. All
+five example pairs referenced above (indices 7, 8, 11, 466, and 1137
+in train.txt) were re-checked against the corrected parser after the
+fix, and every title and label quoted above is unchanged. The
+conclusions in this document hold.
