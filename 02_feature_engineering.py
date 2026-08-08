@@ -137,6 +137,48 @@ def modelno_similarity(left_value, right_value):
     return 0.0
 
 
+def effective_modelno(modelno_field, title):
+    """
+    Return the best available model number for a record: the
+    dedicated modelno field if it has one, otherwise the first
+    title-extracted candidate from candidate_modelnos_from_title, if
+    any exist.
+
+    "First" candidate rather than trying every candidate is a
+    deliberate simplification. In all three real cases that motivated
+    this fallback, the model number was the only qualifying token in
+    the title, so there was no ambiguity to resolve. A title with
+    multiple qualifying tokens (say, its own model number plus a
+    compatible accessory's model number mentioned in passing) could in
+    principle pick the wrong one, but that is a rarer case than the
+    one this fallback is built for, and the plain field-based approach
+    already returns 0.0 for that title today, so this can only help,
+    not make an already-blank field worse.
+    """
+    field_norm = normalize_modelno(modelno_field)
+    if field_norm:
+        return field_norm
+    candidates = candidate_modelnos_from_title(title)
+    return candidates[0] if candidates else ""
+
+
+def modelno_similarity_with_fallback(left_modelno, left_title, right_modelno, right_title):
+    """
+    Same scoring as modelno_similarity (1.0 exact, 0.5 partial, 0.0
+    otherwise), but computed on effective_modelno for each side
+    instead of the raw field directly.
+
+    Kept as a separate function rather than changing modelno_similarity
+    in place, so the original field-only behavior stays available and
+    testable on its own, and so it is possible to compare the two
+    directly in step 3 to confirm the fallback is actually helping
+    before fully switching over to it.
+    """
+    left_effective = effective_modelno(left_modelno, left_title)
+    right_effective = effective_modelno(right_modelno, right_title)
+    return modelno_similarity(left_effective, right_effective)
+
+
 def title_token_jaccard(left_title, right_title):
     """
     Token-level Jaccard similarity between two title strings.
