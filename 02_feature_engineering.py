@@ -65,6 +65,48 @@ def normalize_modelno(value):
     return re.sub(r"[^a-z0-9]", "", str(value).lower())
 
 
+def candidate_modelnos_from_title(title):
+    """
+    Pull tokens out of a title that look like they could be a model
+    number, for use as a fallback when the dedicated modelno field is
+    blank.
+
+    This exists because of a specific finding in the error analysis
+    (docs/04_error_analysis.md): 30 true matches in the test set have
+    a model number that is missing from the modelno field entirely but
+    sits right there in the product title, e.g. "3m 7274t - o-cel-o
+    sponge..." where 7274t is the model number and modelno itself is
+    blank. Roughly 60 percent of the false negatives from the earlier
+    version of this model trace back to exactly this pattern.
+
+    A token qualifies as a candidate if, after stripping punctuation,
+    it is at least 5 characters and is either alphanumeric (has both a
+    letter and a digit, like "7274t" or "ph3100u") or purely numeric
+    (like "1739312" or "27673"). The length-5 floor is what keeps this
+    from firing on ordinary dimensions and pack counts, which almost
+    never reach 5 digits on their own (see the "toshiba ... external
+    hard drive" check in the docstring below for a concrete case this
+    correctly ignores). Pure numeric tokens are included, not just
+    alphanumeric ones, because two of the three real cases that
+    motivated this function (paper mate's 1739312, da-lite's 27673)
+    are plain numbers with no letters at all.
+
+    Returns a list, since a title can plausibly contain more than one
+    qualifying token, and the calling code decides how to use them.
+    """
+    tokens = str(title).split()
+    candidates = []
+    for token in tokens:
+        cleaned = re.sub(r"[^a-z0-9]", "", token.lower())
+        if len(cleaned) < 5:
+            continue
+        has_letter = bool(re.search(r"[a-z]", cleaned))
+        has_digit = bool(re.search(r"\d", cleaned))
+        if (has_letter and has_digit) or (has_digit and not has_letter):
+            candidates.append(cleaned)
+    return candidates
+
+
 def modelno_similarity(left_value, right_value):
     """
     Compare two model numbers after normalization.
