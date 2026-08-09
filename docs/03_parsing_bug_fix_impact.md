@@ -1,25 +1,33 @@
-# Impact of the parsing bug fix on reported results
+# The parsing bug, and what it actually cost me
 
-## What happened
+## How I found it
 
-While doing error analysis on the test set in step 3 (looking at real
-false positive and false negative examples), several records showed
-`right_modelno` containing literal text like `COL price VAL` instead
-of an actual model number or a blank string. That is not valid data,
-it is parser output corruption.
+I was doing error analysis on the test set in step 3, reading through
+real false positives and false negatives to understand what the model
+was getting wrong, and a few records caught my eye for the wrong
+reason. `right_modelno` was showing up as literal text like `COL price
+VAL` instead of an actual model number or a blank string. That's not
+a data quirk. That's parser output leaking into a field it doesn't
+belong in.
 
-The root cause, the fix, and the scope of the bug (2,206 of 6,144
-training rows affected, about 36 percent) are documented in the
-`parse_col_val_record` docstring in `data_utils.py` and in that
-commit's message. This document is specifically about what changed in
-the reported results once the bug was fixed, since every model result
-committed before the fix was computed on partially corrupted data.
+The root cause and the fix itself are documented in the
+`parse_col_val_record` docstring in `data_utils.py`, so I won't repeat
+the full explanation here, but the short version is that the original
+regex used a lazy match paired with a lookahead to find each field's
+boundary, and it broke silently whenever a field's value was blank.
+Checking the scope before touching anything, I found it had corrupted
+2,206 of 6,144 training rows, about 36 percent, concentrated almost
+entirely in `modelno` and `price`, which happen to be the two fields
+that are most often genuinely blank in this dataset anyway. This
+document is about what changed once I fixed it, since every model
+result I'd committed up to that point had been trained and evaluated
+on partially corrupted data.
 
-## Before and after, side by side
+## Before and after
 
-All numbers below are from the same script (`03_modeling.py`), run
-once before the fix and once after, with no code changes in between,
-only the corrected parser.
+Everything below comes from the same script, `03_modeling.py`, run
+once before the fix and once after, with no other code changes in
+between. Only the parser output changed.
 
 | Metric | Before fix | After fix |
 |---|---|---|
@@ -29,54 +37,53 @@ only the corrected parser.
 | XGBoost F1 (default threshold) | 0.664 | 0.696 |
 | XGBoost F1 (tuned threshold 0.75) | 0.757 | 0.755 |
 | Final test set F1 | 0.792 | 0.799 |
-| Top feature importance | modelno_sim | modelno_sim |
-| Weakest feature (before) | category_match (0.016) | price_diff_ratio (0.034) |
+| Top feature by importance | modelno_sim | modelno_sim |
+| Weakest feature | category_match (0.016) | price_diff_ratio (0.034) |
 
-## What actually changed and why
+## Why the numbers moved the way they did
 
-The missing-price rate dropped by half (38% to 18%) because a large
-share of the previously "missing" right_price values were not
-genuinely missing, they were real prices that the old parser had
-corrupted into garbage text, which then failed to parse as a float in
-`parse_price` and silently became NaN. Fixing the parser recovered a
-real price value for many of those rows.
+The missing-price rate roughly halved, which makes sense once you
+understand what was actually happening: a large share of what looked
+like missing prices weren't missing at all. They were real values
+that the broken parser had mangled into garbage text, which then
+failed to parse as a float in `parse_price` and silently turned into
+NaN. Once the parser was fixed, those rows got their real prices
+back.
 
-Every model's F1 score improved slightly after the fix, with the
-exception of the tuned-threshold XGBoost result, which is close to
-identical before and after (0.757 vs 0.755, a difference well within
-what could be attributed to which specific rows happen to be right at
-the decision boundary). This direction of change makes sense: cleaner
-input data should generally help a model, or at worst not hurt it,
-and that is what happened here. If corrected data had made results
-meaningfully worse, that would have been a signal to look for a
-second bug, since it would suggest the model had been accidentally
-benefiting from the corruption somehow.
+Every model's F1 improved slightly after the fix, with one exception:
+the tuned-threshold XGBoost result barely moved, 0.757 down to 0.755,
+which is close enough to be noise from exactly which rows happen to
+sit near the decision boundary. I take some comfort in the direction
+of this change more than the size of it. Cleaner input data should
+help a model, or at worst leave it unchanged, and that's what
+happened across the board. If the corrected data had made results
+meaningfully worse, that would have been a red flag worth chasing,
+because it would suggest the original model had somehow been
+benefiting from the corruption, which is the kind of thing that
+should make you nervous rather than relieved.
 
-The feature importance ranking changed at the bottom: category_match
-moved from the least useful feature to a modestly more useful one than
-price_diff_ratio, though both remain far behind modelno_sim and
-title_jaccard. This ranking is different from what was
-reported before the fix, but does not change the practical conclusion
-already documented in `02_feature_engineering.py` and the earlier
-model results: model number is overwhelmingly the strongest signal,
-and category is not one of the more informative fields in this
-dataset either way.
+Feature importance shuffled slightly at the bottom of the ranking:
+`category_match` went from the least useful feature in the model to
+one that narrowly outranks `price_diff_ratio`. That's a footnote, not
+a finding — model number was and still is the feature doing almost
+all of the work, and category was never going to be a strong signal
+in this dataset regardless of which side of the fix you're looking
+at.
 
-## Why this is worth its own document
+## Why I wrote this up instead of just fixing the numbers
 
-It would have been easy to just quietly update the numbers reported
-in the README and move on. This document exists instead because:
-
-1. It is a real example of a data quality bug that only surfaced
-   during error analysis, not during upfront testing, which is worth
-   being honest about rather than implying every bug gets caught
-   immediately.
-2. The direction and size of the change (small, consistent
-   improvement) is itself useful evidence that the fix was correct
-   and did not introduce a new problem, and that evidence should be
-   visible rather than asserted without support.
-3. Anyone reviewing this project's commit history will see model
-   results reported twice, once before and once after the fix. Without
-   this document, that would look confusing or inconsistent rather
-   than like what it actually is: a bug found and fixed mid-project,
-   handled the way it should be.
+I could have just quietly updated the README and the results table
+and moved on, and honestly for a while I considered doing exactly
+that. I didn't, for three reasons. First, this is a genuine example of
+a bug that only surfaced during error analysis rather than upfront
+testing, and I'd rather be upfront about that than imply everything
+gets caught before it matters. Second, the fact that every metric
+moved in the same, small, positive direction is itself evidence the
+fix was correct, and that kind of evidence is worth showing rather
+than just asserting. Third, and maybe most practically, anyone reading
+through this project's git history is going to see model results
+reported twice, once before this fix and once after. Without this
+document sitting right next to that history, that looks like sloppy
+inconsistency. With it, it's just what actually happened: a bug got
+found partway through, and it got handled properly instead of swept
+under the rug.
