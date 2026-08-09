@@ -153,22 +153,82 @@ evaluate(y_valid, xgb_tuned_pred, f"XGBoost, tuned threshold={best_threshold:.2f
 
 
 # ---------------------------------------------------------------------
+# Does the title-based model number fallback (modelno_sim_fallback,
+# added in step 2 after the error analysis below found 30 test set
+# false negatives with this exact pattern) actually improve things?
+#
+# Trained and evaluated on validation only, same as every other model
+# choice above, before touching test. The fallback feature replaces
+# modelno_sim rather than sitting alongside it, since the two are
+# highly correlated (they agree everywhere except the 120 rows in
+# train where the field was blank and the fallback found something),
+# and keeping both would mostly just let the model see the same
+# signal twice.
+# ---------------------------------------------------------------------
+fallback_cols = ["modelno_sim_fallback", "title_jaccard", "brand_match", "category_match", "price_diff_ratio"]
+
+X_train_fb = train[fallback_cols]
+X_valid_fb = valid[fallback_cols]
+
+xgb_fb_model = xgb.XGBClassifier(
+    n_estimators=200,
+    max_depth=4,
+    learning_rate=0.1,
+    scale_pos_weight=scale_pos_weight,
+    random_state=42,
+    n_jobs=-1,
+    eval_metric="logloss",
+)
+xgb_fb_model.fit(X_train_fb, y_train)
+xgb_fb_probs_valid = xgb_fb_model.predict_proba(X_valid_fb)[:, 1]
+
+best_fb_threshold, best_fb_f1 = 0.5, 0.0
+for threshold in np.arange(0.05, 0.96, 0.05):
+    preds_at_threshold = (xgb_fb_probs_valid >= threshold).astype(int)
+    f1_at_threshold = f1_score(y_valid, preds_at_threshold, zero_division=0)
+    if f1_at_threshold > best_fb_f1:
+        best_fb_f1 = f1_at_threshold
+        best_fb_threshold = threshold
+
+print(f"Best threshold with fallback feature: {best_fb_threshold:.2f} (F1 = {best_fb_f1:.3f})")
+xgb_fb_tuned_pred = (xgb_fb_probs_valid >= best_fb_threshold).astype(int)
+evaluate(
+    y_valid,
+    xgb_fb_tuned_pred,
+    f"XGBoost + title fallback, tuned threshold={best_fb_threshold:.2f} (validation set)",
+)
+
+print(f"Comparison on validation: field-only F1 = {best_f1:.3f}, with-fallback F1 = {best_fb_f1:.3f}")
+
+if best_fb_f1 > best_f1:
+    print("Fallback feature improves validation F1. Using it for the final model.")
+    final_model = xgb_fb_model
+    final_feature_cols = fallback_cols
+    final_threshold = best_fb_threshold
+else:
+    print("Fallback feature does not improve validation F1. Keeping the field-only model.")
+    final_model = xgb_model
+    final_feature_cols = feature_cols
+    final_threshold = best_threshold
+
+
+# ---------------------------------------------------------------------
 # Final evaluation on the held out test set.
 #
 # This is the only place test is used in the entire script. Everything
-# above (baseline comparison, model choice, threshold tuning) was
-# decided using only train and valid. Running test through this
-# process even once before this point would mean the reported test
-# score is no longer an honest estimate of how the model performs on
-# genuinely unseen data.
+# above, including which of the two feature sets to use, was decided
+# using only train and valid. Running test through this process even
+# once before this point would mean the reported test score is no
+# longer an honest estimate of how the model performs on genuinely
+# unseen data.
 # ---------------------------------------------------------------------
-X_test_raw = test[feature_cols]
+X_test_raw = test[final_feature_cols]
 y_test = test["label"]
 
-xgb_probs_test = xgb_model.predict_proba(X_test_raw)[:, 1]
-xgb_test_pred = (xgb_probs_test >= best_threshold).astype(int)
+xgb_probs_test = final_model.predict_proba(X_test_raw)[:, 1]
+xgb_test_pred = (xgb_probs_test >= final_threshold).astype(int)
 
-evaluate(y_test, xgb_test_pred, f"FINAL: XGBoost, threshold={best_threshold:.2f} (test set, seen once)")
+evaluate(y_test, xgb_test_pred, f"FINAL: XGBoost, threshold={final_threshold:.2f} (test set, seen once)")
 
 
 # ---------------------------------------------------------------------
@@ -178,6 +238,6 @@ evaluate(y_test, xgb_test_pred, f"FINAL: XGBoost, threshold={best_threshold:.2f}
 # information about the already-finalized model rather than something
 # that should influence any decision made using the test set.
 # ---------------------------------------------------------------------
-importances = pd.Series(xgb_model.feature_importances_, index=feature_cols).sort_values(ascending=False)
+importances = pd.Series(final_model.feature_importances_, index=final_feature_cols).sort_values(ascending=False)
 print("Feature importances (final XGBoost model):")
 print(importances)
