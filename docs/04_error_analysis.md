@@ -92,6 +92,30 @@ computed against), but it is worth flagging when discussing individual
 misclassifications rather than treating every error as equally the
 model's fault.
 
+## Follow-up: the fallback fix was implemented and it worked
+
+The title-based model number fallback described above as "the single
+most concrete, well-evidenced improvement to make in the next
+iteration" was implemented (see `candidate_modelnos_from_title`,
+`effective_modelno`, and `modelno_similarity_with_fallback` in
+`02_feature_engineering.py`), compared honestly against the
+field-only version on validation before touching test, and it won by
+a wide margin: validation F1 went from 0.755 to 0.844, and the final
+test set F1 went from 0.799 to 0.880 (precision 0.889, recall 0.870,
+up from 0.741). Full details and the validation-set comparison are in
+`03_modeling.py`.
+
+Both exact cases quoted above (the 3M sponge pair and the paper mate
+pencil pair) are now correctly classified as matches. This was
+checked directly against the same rows referenced above, not just
+inferred from the aggregate metric improving.
+
+This is left in the document rather than rewritten as if the fallback
+had been part of the plan from the start, since the point of this
+document is to show the actual reasoning trail: a problem was found
+through error analysis, quantified, proposed as a next step, and then
+that next step was carried out and verified in a later iteration.
+
 ## Summary of what this error analysis actually supports
 
 - The single clearest, most actionable finding is the missing modelno
