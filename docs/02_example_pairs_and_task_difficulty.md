@@ -1,105 +1,95 @@
-# What makes this task hard: notes from manual inspection
+# What makes this task hard
 
-Before writing any matching logic, it is worth reading through a sample
-of actual pairs by hand. A few patterns showed up immediately that
-directly shape the feature engineering approach in step 2.
+Before writing a single line of matching logic, I sat down and read
+through a sample of real pairs from the training set by hand. This is
+a habit I'd recommend on any classification problem where the
+features aren't obvious from the schema alone: five minutes of
+looking at actual examples will tell you more about what your model
+needs to capture than an hour of staring at column names.
 
-## True matches with different surface forms
+A few patterns showed up almost immediately.
 
-Example 1:
-- Left: "sumdex slr camera sling pack"
-- Right: "slr camera sling pack"
+## True matches that don't look alike on the surface
 
-The brand name "sumdex" is present on one side and missing on the
-other. A pure string similarity metric (edit distance, token overlap)
-will already score this reasonably well since most of the string
-overlaps, but it is a useful reminder that brand presence or absence
-cannot be treated as a strong negative signal on its own.
+The first pair I pulled was "sumdex slr camera sling pack" against
+"slr camera sling pack" (index 7 in train.txt, labeled a match). The
+brand name shows up on one side and not the other. A basic string
+similarity metric would already score this reasonably well since most
+of the text overlaps, but it's a useful early signal that a missing
+brand shouldn't be read as evidence against a match — it might just be
+inconsistent listing style.
 
-Example 2:
-- Left: "xerox 108r00645 imaging unit for phaser 6300 and 6350 printer"
-- Right: "xerox printers imaging unit phaser 6300 6350 108 r00645"
+The pair that actually changed my approach was this one: "xerox
+108r00645 imaging unit for phaser 6300 and 6350 printer" against
+"xerox printers imaging unit phaser 6300 6350 108 r00645" (index 8,
+labeled a match). Look closely at the model number. It's `108r00645`
+on the left and `108 r00645` on the right — the exact same number,
+just with a space dropped in on one side. If I'd built model number
+comparison as a strict string equality check, this pair, which has
+about as strong a positive signal as you could ask for, would have
+scored zero on it. That's the whole reason `normalize_modelno` in
+`02_feature_engineering.py` strips whitespace and punctuation before
+comparing anything.
 
-This is the important one. The model number is "108r00645" on the left
-and "108 r00645" on the right, split by a space. A naive exact-match
-comparison on the model number field would treat these as different
-values and miss an otherwise very strong signal. This directly informs
-a decision in step 2: model number comparison needs to strip whitespace
-and punctuation before comparing, not just check for an exact string
-match.
+A third one worth flagging: "toshiba ph3100u-1e3s 1tb usb 3.0 desktop
+hard drive" against "toshiba 1 tb usb 3.0 external hard drive
+ph3100u-1e3s black silver" (index 11, labeled a match). Same brand,
+same model number, but one title says "desktop" and the other says
+"external," and the second one adds color detail the first doesn't
+mention at all. These are the same product listed inconsistently
+across two retailers, not two different products. The takeaway is
+that once brand and model number line up, differences in the
+adjectives used in the title shouldn't count against a pair.
 
-Example 3 (also a true match, label 1):
-- Left: "toshiba ph3100u-1e3s 1tb usb 3.0 desktop hard drive"
-- Right: "toshiba 1 tb usb 3.0 external hard drive ph3100u-1e3s black silver"
+## Non-matches that look like matches if you're not careful
 
-Same brand and model number, but the left title says "desktop" and the
-right title says "external," and the right title adds color detail
-("black silver") that the left one omits. These are labeled as the same
-product in the gold standard, meaning the model number is the reliable
-signal here and the differing adjectives are just inconsistent listing
-style across the two sources, not a real product difference. This
-reinforces that model number match should be weighted heavily when
-present, since title wording alone can vary in ways that look like a
-meaningful difference but are not.
+Here's where it gets genuinely tricky. Take "v7 25 cat5e snagless
+network patch cable yellow" against "v7 cat5e snagless molded network
+patch cable rj45 male to male grey 7-feet v7n3c5e-07f-grys" (index
+466, labeled not a match). Same brand, same product family, and the
+shared phrase "cat5e snagless network patch cable" gives these two
+titles enough word overlap that a naive similarity score would flag
+them as a strong candidate. But one is a 25-foot yellow cable and the
+other is a 7-foot grey cable — different SKUs entirely. If title
+overlap were doing all the work here, this would be a false positive,
+and it's exactly the kind of mistake that erodes trust in a matching
+system fast, because it looks like an obviously wrong answer to
+anyone who reads the two titles side by side.
 
-## Non-matches that look deceptively similar
+Same story with "da-lite da-plex self trimming rear projection screen
+- 40 1/4 x 53 3/4 video format" against "da-lite data pro
+thru-the-wall rear projection screen - 52 x 92 hdtv format" (index
+1137, not a match). Same brand, same general category, completely
+different product line and dimensions. Brand agreement plus category
+agreement is nowhere near enough on its own — this pair has both and
+is still wrong.
 
-Example 1 (label 0):
-- Left: "v7 25 cat5e snagless network patch cable yellow"
-- Right: "v7 cat5e snagless molded network patch cable rj45 male to male grey 7-feet v7n3c5e-07f-grys"
+## What I took from this into step 2
 
-Same brand and same general product type (network patch cable), but a
-different length (25 feet implied on the left versus 7 feet on the
-right) and a different color (yellow versus grey). The shared phrase
-"cat5e snagless network patch cable" gives this pair high word overlap,
-which makes it look like a strong candidate on text similarity alone,
-but it is correctly labeled a non-match since it is a different variant
-of the same product line. This is a direct example of why
-variant-distinguishing details (length, color, size) need real weight
-in the feature set rather than being averaged away by overall text
-similarity.
+Three things, concretely:
 
-Example 2 (label 0):
-- Left: "da-lite da-plex self trimming rear projection screen - 40 1/4 x 53 3/4 video format"
-- Right: "da-lite data pro thru-the-wall rear projection screen - 52 x 92 hdtv format"
+First, model number comparison has to normalize away formatting
+differences rather than require an exact string match, because the
+Xerox example shows real matches getting split by nothing more than a
+missing space.
 
-Same brand (da-lite), same product category (rear projection screen),
-completely different product line and dimensions. Text similarity
-between these two titles is still fairly high purely because of the
-shared brand name and category words, which means brand alone, or even
-brand plus category, is not sufficient to flag a likely match. Size and
-model-specific details need to carry real weight in the final feature
-set, not just be a tiebreaker.
+Second, title similarity by itself isn't trustworthy enough to decide
+anything. It's a useful signal, but the V7 cable and Da-Lite screen
+pairs both show it can stay high even when the products are genuinely
+different, so it needs to sit alongside model number and price rather
+than carry the decision on its own.
 
-## What this means for feature engineering (step 2)Three concrete decisions follow directly from this manual inspection,
-not from a generic checklist of "features people usually use":
+Third, given how inconsistently model numbers get formatted across
+sources, I expected a token-level or substring comparison to
+outperform a strict exact match, and I tested that directly rather
+than just assuming it.
 
-1. Model number comparison needs to normalize whitespace and
-   punctuation before comparing, since the same model number can appear
-   formatted differently across sources (see the Xerox example).
-2. Text similarity on the title field alone is necessary but not
-   sufficient. Two products from the same brand and category can have
-   high text overlap while being genuinely different items (see the V7
-   cable and Da-Lite screen examples), so title similarity needs to be
-   combined with more specific signals like model number and price, not
-   used as the sole decision signal. Conversely, two records that use
-   different adjectives for the same real product (see the Toshiba
-   example) should not be penalized for that difference once brand and
-   model number agree.
-3. Given how often model numbers are formatted differently or include
-   inconsistent punctuation, a token-level or character n-gram
-   similarity, rather than a strict exact string match, is likely to
-   work better as the model number feature. This will be tested
-   directly against a stricter exact-match baseline rather than assumed
-   correct.
+## A note on the parsing bug
 
-## Post-fix verification note
-
-A parsing bug was found and fixed later, during step 3 (see the fix
-commit in data_utils.py and the note in
-docs/03_feature_engineering_decisions.md). The bug corrupted some
-blank modelno and price values, but did not affect title fields. All
-five example pairs referenced above (indices 7, 8, 11, 466, and 1137
-in train.txt) were re-checked against the corrected parser after the
-fix, and every title and label quoted above is unchanged. The
-conclusions in this document hold.
+A parser bug turned up later during step 3 (the full story is in
+`docs/03_parsing_bug_fix_impact.md`), and it corrupted some blank
+`modelno` and `price` values. It never touched title fields. I went
+back and re-checked all five pairs referenced above against the
+corrected parser once the fix was in, and every title and label here
+is exactly what it was before. Nothing in this document needed to
+change.
