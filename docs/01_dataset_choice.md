@@ -1,66 +1,72 @@
-# Decision: which dataset to build against
+# Why Walmart-Amazon
 
-## Context
+## The problem this is standing in for
 
-This project is meant to mirror a real problem NielsenIQ works on. In
-June 2026, NIQ launched NIQ Product Intelligence, described as turning
-fragmented product data into a unified layer by standardizing attributes
-and resolving product identity across systems, and their platform
-maintains relationships with thousands of retailers and a catalog in the
-hundreds of millions of items. Product matching, in other words
-deciding whether two differently worded product listings refer to the
-same real world item, is a core part of that problem.
+NielsenIQ launched a product in June 2026 called NIQ Product
+Intelligence, and the way they describe it is worth quoting because
+it's basically a restatement of this project's scope: turning
+fragmented product data into a unified layer by standardizing
+attributes and resolving product identity across systems. Their
+platform sits on relationships with something like 8,900 retailers
+and a catalog north of 246 million items. At that scale, the same
+physical product shows up under a dozen slightly different names
+across a dozen different retailers, and someone has to decide, at
+scale, which of those listings are actually the same thing. That's
+the problem this project is a small, tractable version of.
 
-## Options considered
+## Picking a benchmark
 
-Three public academic benchmarks are commonly used for this exact task:
+There are three datasets that keep coming up in the entity-matching
+literature, and I looked at all three before settling on one.
 
-1. **Amazon-Google**: 1,363 Amazon products against 3,226 Google
-   products, 1,300 gold standard matches. Mostly software products.
-   Small, well documented, a common first benchmark in this field.
-2. **Walmart-Amazon**: Walmart products against Amazon products, richer
-   schema (title, category, brand, model number, price), general
-   retail categories rather than software.
-3. **WDC Products**: a newer, harder, multi-category benchmark
-   extracted from schema.org markup across thousands of real e-shops,
-   explicitly designed with corner case pairs. This is the benchmark
-   most recent entity matching papers evaluate against.
+**Amazon-Google** is the one most people cut their teeth on: 1,363
+Amazon listings against 3,226 Google listings, with 1,300 confirmed
+matches. It's small, well documented, and there's a lot of published
+work using it as a first benchmark. The catch is that it's mostly
+software products, which is a strange fit for a project I want to
+look like it belongs on a retail analytics team's desk.
 
-## Decision
+**Walmart-Amazon** covers general retail and electronics rather than
+software, and its schema is noticeably richer than Amazon-Google's,
+with title, category, brand, model number, and price as separate
+fields instead of just a name and a free-text description. That
+richer schema matters more than it might sound like it should,
+because it means brand and model number can be compared as their own
+signals instead of everything getting flattened into one text
+similarity score.
 
-Walmart-Amazon was chosen as the primary dataset for this project.
+**WDC Products** is the newer, harder one, built out of schema.org
+markup scraped from a few thousand real e-commerce sites, and it's
+deliberately stocked with the kind of corner-case pairs that make a
+matching system actually earn its numbers. It's also what most recent
+papers in this space benchmark against, which makes it the more
+convincing choice if the goal were purely to demonstrate
+state-of-the-art performance.
 
-Reasoning:
+I went with Walmart-Amazon. Two things drove that: the category mix
+is a closer match to what NIQ actually deals with day to day than
+Amazon-Google's software-heavy set, and the richer schema gives the
+feature engineering something real to work with rather than forcing
+everything through text similarity alone. It's also small enough to
+move quickly on, 6,144 training pairs, while still being a real,
+previously published benchmark with an established gold standard
+rather than something I put together myself.
 
-- The category mix (electronics, general retail goods) is closer to
-  NIQ's actual domain than Amazon-Google's software focus. NIQ works
-  with consumer packaged goods and retail products, not software
-  licenses.
-- It has a richer schema than Amazon-Google (title, category, brand,
-  model number, price versus just name, description, manufacturer,
-  price), which supports more realistic feature engineering, such as
-  comparing brand fields and model numbers directly rather than relying
-  on text similarity alone.
-- It is small enough to iterate quickly (6,144 training pairs) while
-  still being a genuine, previously published benchmark with an
-  established gold standard, not a synthetic or toy dataset.
+WDC Products didn't make the cut for this round, not because it isn't
+the more rigorous choice, but because it's a meaningfully bigger lift
+and a better fit for a second iteration once the core approach is
+proven out here. It's in the "what's left" section of the README as
+the natural next check on whether any of this generalizes past one
+dataset.
 
-WDC Products was not used directly for this version of the project,
-since it is a meaningfully larger and harder benchmark better suited to
-a follow up iteration once the core pipeline is proven out on
-Walmart-Amazon. It is referenced in the generalization discussion in
-the final writeup as the natural next step for testing whether the
-approach holds up on a harder, more realistic benchmark.
+## Where it comes from
 
-## Source
-
-Downloaded from the megagonlabs/ditto GitHub repository, which hosts a
-cleaned, pre-split version of the original Magellan project's
-Walmart-Amazon benchmark:
-`data/er_magellan/Structured/Walmart-Amazon/` in that repository.
-
-The data ships in a COL/VAL tagged text format rather than plain CSV.
-Each line represents one candidate pair, tab separated into a left
-record, a right record, and a binary label. Parsing this format
-correctly is the first task in the pipeline (see
-`01_parse_and_explore.py`).
+The data comes from the `megagonlabs/ditto` repository on GitHub,
+which hosts a cleaned, pre-split version of the original Magellan
+project's Walmart-Amazon benchmark, at
+`data/er_magellan/Structured/Walmart-Amazon/`. It ships as tab-
+separated text in a COL/VAL tagged format rather than plain CSV, one
+candidate pair per line: a left record, a right record, and a binary
+label. Parsing that format correctly is the first real task in this
+pipeline, and it turned out to be less trivial than it looked (see
+`docs/03_parsing_bug_fix_impact.md` for how that went).
