@@ -299,6 +299,12 @@ def build_features(df):
     features["modelno_sim"] = df.apply(
         lambda r: modelno_similarity(r["left_modelno"], r["right_modelno"]), axis=1
     )
+    features["modelno_sim_fallback"] = df.apply(
+        lambda r: modelno_similarity_with_fallback(
+            r["left_modelno"], r["left_title"], r["right_modelno"], r["right_title"]
+        ),
+        axis=1,
+    )
     features["title_jaccard"] = df.apply(
         lambda r: title_token_jaccard(r["left_title"], r["right_title"]), axis=1
     )
