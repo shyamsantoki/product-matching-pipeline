@@ -324,16 +324,16 @@ def build_features(df):
 # ---------------------------------------------------------------------
 # Build and save engineered features for all three splits.
 #
-# load_pair_file now comes from data_utils, imported normally at the
-# top of this file, rather than through the file-path based importlib
-# workaround used in an earlier version of this script. Each split is
-# loaded fresh from its raw file, which mirrors how these two scripts
-# would actually be run in sequence from the command line.
+# Guarded behind __main__ so this file can be imported elsewhere
+# (step 4 needs build_features to run it against a different dataset)
+# without re-running the whole train/valid/test build-and-save job as
+# a side effect of the import.
 # ---------------------------------------------------------------------
-for split_name in ["train", "valid", "test"]:
-    raw_df = load_pair_file(f"data/raw/{split_name}.txt")
-    feature_df = build_features(raw_df)
-    feature_df.to_parquet(f"data/features_{split_name}.parquet", index=False)
-    print(f"{split_name}: built {feature_df.shape[1] - 1} features for {len(feature_df)} pairs")
+if __name__ == "__main__":
+    for split_name in ["train", "valid", "test"]:
+        raw_df = load_pair_file(f"data/raw/{split_name}.txt")
+        feature_df = build_features(raw_df)
+        feature_df.to_parquet(f"data/features_{split_name}.parquet", index=False)
+        print(f"{split_name}: built {feature_df.shape[1] - 1} features for {len(feature_df)} pairs")
 
-print("Saved engineered features to data/features_{train,valid,test}.parquet")
+    print("Saved engineered features to data/features_{train,valid,test}.parquet")
