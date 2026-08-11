@@ -50,3 +50,12 @@ def load_wdc_file(path):
             }
             rows.append(row)
     return rows
+
+
+# ---------------------------------------------------------------------
+# Load WDC test and check class balance before doing anything else,
+# same discipline as step 1 with the original data.
+# ---------------------------------------------------------------------
+wdc_test_rows = load_wdc_file("data/wdc_raw/test.txt")
+wdc_positive_rate = sum(r["label"] for r in wdc_test_rows) / len(wdc_test_rows) * 100
+print(f"WDC test set: {len(wdc_test_rows)} pairs, {wdc_positive_rate:.1f}% positive (match) rate")
