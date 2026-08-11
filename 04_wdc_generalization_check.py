@@ -1,0 +1,52 @@
+"""
+Step 4: check whether the Walmart-Amazon model generalizes to the WDC
+product matching benchmark, a different, messier dataset with a
+different schema.
+
+This is not a retraining exercise. The model trained in step 3 on
+Walmart-Amazon is applied as-is, with no fine-tuning, to WDC's test
+set. The question is whether a model built for one dataset's schema
+and domain holds up when the ground shifts under it, which is exactly
+the situation NIQ would face pointing this kind of pipeline at a new
+retailer feed with a different data contract.
+
+WDC records have only a title field, no brand, category, model
+number, or price. See docs/05_wdc_generalization_check.md for why
+this dataset was used instead of the newer WDC Products corner-case
+benchmark, and for what this schema gap means for the result.
+"""
+
+from data_utils import parse_col_val_record
+
+
+def load_wdc_file(path):
+    """
+    Load a WDC train/valid/test file into the same left_/right_/label
+    row shape that build_features expects, filling in None for the
+    fields WDC doesn't have (brand, category, modelno, price) so the
+    existing feature functions can run unmodified.
+    """
+    rows = []
+    with open(path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip():
+                continue
+            left_text, right_text, label = line.split("\t")
+            left_fields = parse_col_val_record(left_text)
+            right_fields = parse_col_val_record(right_text)
+            row = {
+                "left_title": left_fields.get("title", ""),
+                "left_brand": None,
+                "left_category": None,
+                "left_modelno": None,
+                "left_price": None,
+                "right_title": right_fields.get("title", ""),
+                "right_brand": None,
+                "right_category": None,
+                "right_modelno": None,
+                "right_price": None,
+                "label": int(label),
+            }
+            rows.append(row)
+    return rows
