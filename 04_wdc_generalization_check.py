@@ -19,6 +19,7 @@ benchmark, and for what this schema gap means for the result.
 from data_utils import parse_col_val_record
 from feature_utils import build_features
 import pandas as pd
+import numpy as np
 
 
 def load_wdc_file(path):
@@ -124,3 +125,43 @@ print(f"Recall:    {recall:.3f}")
 print(f"F1:        {f1:.3f}")
 print("Confusion matrix [[TN, FP], [FN, TP]]:")
 print(cm)
+
+
+# ---------------------------------------------------------------------
+# Diagnostic: how much of that gap is genuine domain shift versus just
+# a threshold tuned for the wrong class balance? WDC's 27.2% positive
+# rate is very different from Walmart-Amazon's 9.4%, so a threshold
+# chosen for one may simply be wrong for the other, independent of
+# whether the model's underlying signal is any good on WDC.
+#
+# This sweeps thresholds on WDC's validation set (not test, so this
+# doesn't compromise the zero-shot test result above) purely to see
+# how much of the F1 gap is threshold miscalibration versus a real
+# drop in what the model can distinguish.
+# ---------------------------------------------------------------------
+wdc_valid_rows = load_wdc_file("data/wdc_raw/valid.txt.small")
+wdc_valid_df = pd.DataFrame(wdc_valid_rows)
+wdc_valid_features = build_features(wdc_valid_df)
+
+wdc_valid_probs = final_model.predict_proba(wdc_valid_features[fallback_cols])[:, 1]
+
+best_wdc_threshold, best_wdc_f1 = 0.5, 0.0
+for threshold in np.arange(0.05, 0.96, 0.05):
+    preds_at_threshold = (wdc_valid_probs >= threshold).astype(int)
+    f1_at_threshold = f1_score(wdc_valid_features["label"], preds_at_threshold, zero_division=0)
+    if f1_at_threshold > best_wdc_f1:
+        best_wdc_f1 = f1_at_threshold
+        best_wdc_threshold = threshold
+
+print()
+print(f"Best threshold if retuned on WDC validation: {best_wdc_threshold:.2f} (F1 = {best_wdc_f1:.3f})")
+
+wdc_retuned_pred = (wdc_probs >= best_wdc_threshold).astype(int)
+retuned_precision = precision_score(wdc_features["label"], wdc_retuned_pred, zero_division=0)
+retuned_recall = recall_score(wdc_features["label"], wdc_retuned_pred, zero_division=0)
+retuned_f1 = f1_score(wdc_features["label"], wdc_retuned_pred, zero_division=0)
+
+print("--- Same model, threshold retuned on WDC validation, evaluated on WDC test ---")
+print(f"Precision: {retuned_precision:.3f}")
+print(f"Recall:    {retuned_recall:.3f}")
+print(f"F1:        {retuned_f1:.3f}")
