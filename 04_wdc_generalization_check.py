@@ -17,6 +17,8 @@ benchmark, and for what this schema gap means for the result.
 """
 
 from data_utils import parse_col_val_record
+from feature_utils import build_features
+import pandas as pd
 
 
 def load_wdc_file(path):
@@ -59,3 +61,19 @@ def load_wdc_file(path):
 wdc_test_rows = load_wdc_file("data/wdc_raw/test.txt")
 wdc_positive_rate = sum(r["label"] for r in wdc_test_rows) / len(wdc_test_rows) * 100
 print(f"WDC test set: {len(wdc_test_rows)} pairs, {wdc_positive_rate:.1f}% positive (match) rate")
+
+
+# ---------------------------------------------------------------------
+# Build features for WDC using the exact same build_features function
+# used on Walmart-Amazon. Since brand/category/modelno/price are all
+# None for every row, brand_match and category_match will be 0
+# everywhere, price_diff_ratio will be NaN everywhere, and modelno_sim
+# will be 0 everywhere (the raw field is always blank). Only
+# title_jaccard and modelno_sim_fallback (via title extraction) carry
+# any real signal here.
+# ---------------------------------------------------------------------
+wdc_test_df = pd.DataFrame(wdc_test_rows)
+wdc_features = build_features(wdc_test_df)
+
+for col in ["brand_match", "category_match", "price_diff_ratio", "modelno_sim"]:
+    print(f"{col}: {wdc_features[col].nunique()} unique value(s), example: {wdc_features[col].iloc[0]}")
