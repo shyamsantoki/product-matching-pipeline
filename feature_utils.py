@@ -341,6 +341,12 @@ def build_features(df):
         ),
         axis=1,
     )
+    features["modelno_confirmed_mismatch"] = df.apply(
+        lambda r: modelno_confirmed_mismatch(
+            r["left_modelno"], r["left_title"], r["right_modelno"], r["right_title"]
+        ),
+        axis=1,
+    )
     features["title_jaccard"] = df.apply(
         lambda r: title_token_jaccard(r["left_title"], r["right_title"]), axis=1
     )
