@@ -202,14 +202,76 @@ print(f"Comparison on validation: field-only F1 = {best_f1:.3f}, with-fallback F
 
 if best_fb_f1 > best_f1:
     print("Fallback feature improves validation F1. Using it for the final model.")
-    final_model = xgb_fb_model
-    final_feature_cols = fallback_cols
-    final_threshold = best_fb_threshold
+    candidate_model = xgb_fb_model
+    candidate_feature_cols = fallback_cols
+    candidate_threshold = best_fb_threshold
+    candidate_f1 = best_fb_f1
 else:
     print("Fallback feature does not improve validation F1. Keeping the field-only model.")
-    final_model = xgb_model
-    final_feature_cols = feature_cols
-    final_threshold = best_threshold
+    candidate_model = xgb_model
+    candidate_feature_cols = feature_cols
+    candidate_threshold = best_threshold
+    candidate_f1 = best_f1
+
+
+# ---------------------------------------------------------------------
+# Does adding modelno_confirmed_mismatch on top of the winning feature
+# set from above help? Built after the Scosche connector false
+# positive in the error analysis, where a confirmed model number
+# mismatch (su03b vs su03rb) got overridden by high title similarity.
+# modelno_sim_fallback scores 0.0 both when two model numbers are
+# confirmed different and when neither side has one at all, and this
+# feature exists specifically to separate those two situations.
+#
+# Same discipline as every other comparison in this script: trained
+# and compared on validation only, and it only becomes part of the
+# final model if it actually wins that comparison.
+# ---------------------------------------------------------------------
+interaction_cols = candidate_feature_cols + ["modelno_confirmed_mismatch"]
+
+X_train_int = train[interaction_cols]
+X_valid_int = valid[interaction_cols]
+
+xgb_int_model = xgb.XGBClassifier(
+    n_estimators=200,
+    max_depth=4,
+    learning_rate=0.1,
+    scale_pos_weight=scale_pos_weight,
+    random_state=42,
+    n_jobs=-1,
+    eval_metric="logloss",
+)
+xgb_int_model.fit(X_train_int, y_train)
+xgb_int_probs_valid = xgb_int_model.predict_proba(X_valid_int)[:, 1]
+
+best_int_threshold, best_int_f1 = 0.5, 0.0
+for threshold in np.arange(0.05, 0.96, 0.05):
+    preds_at_threshold = (xgb_int_probs_valid >= threshold).astype(int)
+    f1_at_threshold = f1_score(y_valid, preds_at_threshold, zero_division=0)
+    if f1_at_threshold > best_int_f1:
+        best_int_f1 = f1_at_threshold
+        best_int_threshold = threshold
+
+print(f"Best threshold with modelno_confirmed_mismatch added: {best_int_threshold:.2f} (F1 = {best_int_f1:.3f})")
+xgb_int_tuned_pred = (xgb_int_probs_valid >= best_int_threshold).astype(int)
+evaluate(
+    y_valid,
+    xgb_int_tuned_pred,
+    f"XGBoost + confirmed-mismatch feature, tuned threshold={best_int_threshold:.2f} (validation set)",
+)
+
+print(f"Comparison on validation: without confirmed-mismatch feature F1 = {candidate_f1:.3f}, with it F1 = {best_int_f1:.3f}")
+
+if best_int_f1 > candidate_f1:
+    print("modelno_confirmed_mismatch improves validation F1. Using it for the final model.")
+    final_model = xgb_int_model
+    final_feature_cols = interaction_cols
+    final_threshold = best_int_threshold
+else:
+    print("modelno_confirmed_mismatch does not improve validation F1. Not using it.")
+    final_model = candidate_model
+    final_feature_cols = candidate_feature_cols
+    final_threshold = candidate_threshold
 
 
 # ---------------------------------------------------------------------
