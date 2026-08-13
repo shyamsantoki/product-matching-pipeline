@@ -178,6 +178,43 @@ def modelno_similarity_with_fallback(left_modelno, left_title, right_modelno, ri
     return modelno_similarity(left_effective, right_effective)
 
 
+def modelno_confirmed_mismatch(left_modelno, left_title, right_modelno, right_title):
+    """
+    1 if both sides have a resolvable model number (dedicated field or
+    title fallback) and those two model numbers are genuinely
+    different, not just missing. 0 in every other case, including
+    when one or both sides have no model number at all.
+
+    The reason this exists as its own feature: modelno_sim_fallback
+    scores 0.0 in two very different situations that shouldn't be
+    treated the same way. One is "we compared two real model numbers
+    and they don't match", a strong, deliberate negative signal. The
+    other is "we have no model number to compare on one or both
+    sides", which is genuinely uninformative, not evidence against a
+    match. Collapsing both into the same 0.0 hides the distinction
+    from the model.
+
+    This came directly out of the Scosche connector false positive in
+    docs/04_error_analysis.md, where su03b and su03rb are confirmed
+    different model numbers but the pair still got matched on title
+    similarity alone. Checked how often this exact situation, a
+    confirmed model number mismatch paired with high title overlap,
+    shows up in training: 234 rows, 210 of them correctly labeled
+    non-matches. That's a real, common pattern worth giving the model
+    an explicit signal for, rather than leaving it to infer the
+    distinction indirectly from other features.
+    """
+    left_effective = effective_modelno(left_modelno, left_title)
+    right_effective = effective_modelno(right_modelno, right_title)
+    if not left_effective or not right_effective:
+        return 0
+    if left_effective == right_effective:
+        return 0
+    if left_effective in right_effective or right_effective in left_effective:
+        return 0
+    return 1
+
+
 def title_token_jaccard(left_title, right_title):
     """
     Token-level Jaccard similarity between two title strings.
