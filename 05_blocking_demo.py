@@ -73,3 +73,45 @@ right_vectors = vectorizer.transform(catalog_right["right_title"])
 
 similarity_matrix = cosine_similarity(left_vectors, right_vectors)
 print(f"Built a {similarity_matrix.shape[0]} x {similarity_matrix.shape[1]} similarity matrix")
+
+
+# ---------------------------------------------------------------------
+# Measure blocking recall@k: for the true matches in this dataset, how
+# often is the correct right-side product actually inside the top-k
+# most similar candidates? This is the metric that matters for a
+# blocking stage, since a candidate that never makes the shortlist can
+# never be recovered by the classifier downstream, no matter how good
+# the classifier is.
+# ---------------------------------------------------------------------
+left_title_to_idx = {title: i for i, title in enumerate(catalog_left["left_title"])}
+right_title_to_idx = {title: i for i, title in enumerate(catalog_right["right_title"])}
+
+true_matches = all_pairs[all_pairs["label"] == 1]
+print(f"Evaluating blocking recall against {len(true_matches)} true match pairs")
+
+k_values = [5, 10, 20, 50, 100]
+recall_at_k = {k: 0 for k in k_values}
+evaluated = 0
+
+for _, row in true_matches.iterrows():
+    left_idx = left_title_to_idx.get(row["left_title"])
+    right_idx = right_title_to_idx.get(row["right_title"])
+    if left_idx is None or right_idx is None:
+        continue
+    evaluated += 1
+    sims = similarity_matrix[left_idx]
+    ranked_right_indices = np.argsort(-sims)
+    rank_of_true_match = np.where(ranked_right_indices == right_idx)[0][0]
+    for k in k_values:
+        if rank_of_true_match < k:
+            recall_at_k[k] += 1
+
+print(f"Evaluated {evaluated} true matches (some may be excluded if dedup collapsed a duplicate title)")
+print()
+print("Blocking recall@k (TF-IDF cosine similarity retrieval):")
+for k in k_values:
+    r = recall_at_k[k] / evaluated
+    comparisons_at_k = len(catalog_left) * k
+    reduction = 1 - (comparisons_at_k / exhaustive_comparisons)
+    print(f"  k={k:4d}: recall={r:.3f}, comparisons={comparisons_at_k:,} "
+          f"({reduction*100:.1f}% fewer than exhaustive)")
