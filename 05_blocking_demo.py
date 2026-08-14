@@ -50,3 +50,26 @@ print(f"Exhaustive pairwise comparison would require {exhaustive_comparisons:,} 
 print(f"The benchmark itself only labels {labeled_pairs:,} pairs, "
       f"{labeled_pairs / exhaustive_comparisons * 100:.3f}% of the exhaustive space")
 print("That gap is blocking someone else already did to build this benchmark in the first place.")
+
+
+# ---------------------------------------------------------------------
+# Build a TF-IDF retrieval index over the right-side catalog, and for
+# every left-side product, rank right-side products by cosine
+# similarity on title text. This stands in for what a production
+# system would do with sentence embeddings and an approximate nearest
+# neighbor index: cut the candidate set down before the classifier
+# ever runs, instead of comparing everything to everything.
+# ---------------------------------------------------------------------
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+import numpy as np
+
+vectorizer = TfidfVectorizer(min_df=1)
+combined_titles = pd.concat([catalog_left["left_title"], catalog_right["right_title"]])
+vectorizer.fit(combined_titles)
+
+left_vectors = vectorizer.transform(catalog_left["left_title"])
+right_vectors = vectorizer.transform(catalog_right["right_title"])
+
+similarity_matrix = cosine_similarity(left_vectors, right_vectors)
+print(f"Built a {similarity_matrix.shape[0]} x {similarity_matrix.shape[1]} similarity matrix")
