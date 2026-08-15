@@ -10,19 +10,29 @@ The dataset is the Walmart-Amazon entity matching benchmark, 6,144 training pair
 
 ```
 product_matching_project/
-    data/raw/
-        train.txt
-        valid.txt
-        test.txt
+    data/
+        raw/
+            train.txt
+            valid.txt
+            test.txt
+        wdc_raw/
+            train.txt.small
+            valid.txt.small
+            test.txt
     docs/
         01_dataset_choice.md
         02_example_pairs_and_task_difficulty.md
         03_parsing_bug_fix_impact.md
         04_error_analysis.md
+        05_wdc_generalization_check.md
+        06_blocking_stage.md
     data_utils.py
+    feature_utils.py
     01_parse_and_explore.py
     02_feature_engineering.py
     03_modeling.py
+    04_wdc_generalization_check.py
+    05_blocking_demo.py
 ```
 
 ## The pipeline
@@ -31,7 +41,11 @@ product_matching_project/
 
 `02_feature_engineering.py` builds five features per candidate pair: a normalized model number similarity (with a title-text fallback for when the model number field itself is blank, more on that below), title token overlap, brand match, category match, and relative price difference.
 
-`03_modeling.py` starts with a deliberately simple rule-based baseline, compares logistic regression against XGBoost, tunes a decision threshold on the validation set, and only touches the test set once, at the very end, for the model that's already won.
+`03_modeling.py` starts with a deliberately simple rule-based baseline, compares logistic regression against XGBoost, tunes a decision threshold on the validation set, tests one more feature (a confirmed model-number-mismatch flag) honestly rather than assuming it helps, and only touches the test set once, at the very end, for the model that's already won.
+
+`04_wdc_generalization_check.py` takes the model trained in step 3, with no fine-tuning, and checks whether it holds up on a different, messier benchmark.
+
+`05_blocking_demo.py` reconstructs an approximation of the underlying product catalogs and demonstrates a retrieval stage ahead of the classifier, since this benchmark hands you pre-selected candidate pairs and hides the part of the problem that actually determines whether something like this scales.
 
 ## Results
 
@@ -63,6 +77,16 @@ The error analysis in `docs/04_error_analysis.md` found that most of the model's
 
 I tested it directly against the specific false negatives that motivated it, then compared it honestly against the field-only version on validation before trusting it with anything, and it won by a clear margin, taking validation F1 from 0.755 to 0.844. That's the version that got the one test-set evaluation, and it delivered: recall climbed from 0.741 to 0.870.
 
+## What I checked next
+
+Three things came out of the original "what I'd do next" list. All three got built and tested rather than left as suggestions.
+
+**Does this generalize past one dataset?** I ran the trained model, unchanged, against the WDC product matching benchmark (details on why it's not the exact WDC Products corner-case benchmark in `docs/05`). It doesn't generalize for free: F1 drops from 0.880 to 0.565. Part of that is a genuinely harder, messier dataset, and part of it is structural: WDC records only have a title field, so three of the six features this model leans on go completely blank. Retuning the decision threshold on WDC's own validation set only recovers to F1 0.600, which tells you most of the gap is real, not miscalibration. Full writeup in `docs/05_wdc_generalization_check.md`.
+
+**Does a confirmed model number mismatch need its own feature?** I built `modelno_confirmed_mismatch`, tested it honestly against the existing model on validation, and it made no difference to F1 at all, an exact tie. Checking the specific Scosche pair that motivated it, the feature does nudge the prediction in the right direction (confidence drops from 0.962 to 0.908) but not far enough to flip it. My read is that XGBoost was already capturing most of this distinction implicitly through combined splits on the features it already had. Kept the feature in the codebase since the negative result is worth having on record. Details in `docs/04_error_analysis.md`.
+
+**What would a blocking stage actually buy you?** I reconstructed an approximation of the underlying Walmart and Amazon catalogs (1,677 and 5,189 unique products) and built a TF-IDF retrieval stage ahead of the classifier, since no real embedding model was reachable in this environment. Even that simple, lexical-only retrieval gets 98.6% recall at a candidate-list size of 10, while cutting comparisons by 99.8% versus the 8.7 million an exhaustive approach would need. Full numbers, the honest limitations of using TF-IDF instead of real embeddings, and what a production version would still need on top of this are in `docs/06_blocking_stage.md`.
+
 ## Running it
 
 ```bash
@@ -71,4 +95,6 @@ pip install pandas numpy scikit-learn xgboost pyarrow
 python 01_parse_and_explore.py
 python 02_feature_engineering.py
 python 03_modeling.py
+python 04_wdc_generalization_check.py
+python 05_blocking_demo.py
 ```
