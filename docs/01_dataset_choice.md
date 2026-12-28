@@ -2,7 +2,7 @@
 
 ## The problem this is standing in for
 
-NielsenIQ launched a product in June 2026 called NIQ Product Intelligence, and the way they describe it is worth quoting because it's basically a restatement of this project's scope: turning fragmented product data into a unified layer by standardizing attributes and resolving product identity across systems. Their platform sits on relationships with something like 8,900 retailers and a catalog north of 246 million items. At that scale, the same physical product shows up under a dozen slightly different names across a dozen different retailers, and someone has to decide, at scale, which of those listings are actually the same thing. That's the problem this project is a small, tractable version of.
+Large product catalogs combine listings from many retailers, and the same physical product shows up under a dozen slightly different names. Someone has to decide, at scale, which of those listings are the same thing. That's the problem this project works on.
 
 ## Picking a benchmark
 
@@ -14,7 +14,7 @@ There are three datasets that keep coming up in the entity-matching literature, 
 
 **WDC Products** is the newer, harder one, built out of schema.org markup scraped from a few thousand real e-commerce sites, and it's deliberately stocked with the kind of corner-case pairs that make a matching system actually earn its numbers. It's also what most recent papers in this space benchmark against, which makes it the more convincing choice if the goal were purely to demonstrate state-of-the-art performance.
 
-I went with Walmart-Amazon. Two things drove that: the category mix is a closer match to what NIQ actually deals with day to day than Amazon-Google's software-heavy set, and the richer schema gives the feature engineering something real to work with rather than forcing everything through text similarity alone. It's also small enough to move quickly on, 6,144 training pairs, while still being a real, previously published benchmark with an established gold standard rather than something I put together myself.
+I went with Walmart-Amazon. Two things drove that: the category mix is a closer match to a typical retail catalog than Amazon-Google's software-heavy set, and the richer schema gives the feature engineering something real to work with rather than forcing everything through text similarity alone. It's also small enough to move quickly on, 6,144 training pairs, while still being a real, previously published benchmark with an established gold standard rather than something I put together myself.
 
 WDC Products didn't make the cut for this round, not because it isn't the more rigorous choice, but because it's a meaningfully bigger lift and a better fit for a second iteration once the core approach is proven out here. It's in the "what's left" section of the README as the natural next check on whether any of this generalizes past one dataset.
 

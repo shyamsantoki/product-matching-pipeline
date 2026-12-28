@@ -7,7 +7,7 @@ This is not a retraining exercise. The model trained in step 3 on
 Walmart-Amazon is applied as-is, with no fine-tuning, to WDC's test
 set. The question is whether a model built for one dataset's schema
 and domain holds up when the ground shifts under it, which is exactly
-the situation NIQ would face pointing this kind of pipeline at a new
+the situation a data team would face pointing this kind of pipeline at a new
 retailer feed with a different data contract.
 
 WDC records have only a title field, no brand, category, model

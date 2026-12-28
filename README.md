@@ -2,9 +2,11 @@
 
 ## What this is
 
-NielsenIQ needs to know, at scale, when two product listings from different retailers are describing the same physical item. That's not a hypothetical framing I picked for the sake of a portfolio project, it's the problem behind an actual product they launched in June 2026 called NIQ Product Intelligence, built around exactly this: standardizing product attributes and resolving product identity across a catalog they describe as more than 246 million items spanning 8,900-plus retailers. This project is a much smaller, fully tractable version of the same problem: given a pair of product listings from two different sources, decide whether they describe the same product.
+Retailers often describe the same product in different ways: a different title, a missing brand, or a model number in the wrong field. Price comparison, catalog cleanup and sales analysis all depend on knowing which listings are really the same item. This project tackles that problem at a small scale: given two product listings from different sources, decide whether they describe the same product.
 
-The dataset is the Walmart-Amazon entity matching benchmark, 6,144 training pairs, 2,049 validation, 2,049 test, all labeled. I've written up the reasoning behind that choice, and every other non-obvious decision in this project, in `docs/`, rather than folding all of it into this file. The README tells you the shape of the project; the docs tell you why it looks the way it does, including one real bug I ran into partway through and how I handled it.
+The final model reaches an F1 score of 0.88 on held-out test data. A retrieval stage in front of it cuts the number of comparisons by 99.8% while keeping 98.6% of the true matches.
+
+The data is the public Walmart-Amazon entity matching benchmark: 6,144 training pairs, 2,049 for validation and 2,049 for testing, all labeled. The reasoning behind each decision is in [`docs/`](docs/), including one real parsing bug I found partway through and how I fixed it.
 
 ## Layout
 
